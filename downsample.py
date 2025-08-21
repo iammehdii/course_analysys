@@ -47,7 +47,7 @@ def downsample_video_for_gemini(input_path, fps=1, output_path=None, cleanup_ori
             "-vf", f"fps={fps}",
             "-r", str(fps),          # force CFR at 1fps
             "-vsync", "cfr",         # enforce constant frame rate
-            "-c:v", "libx264", "-preset", "medium", "-crf", "23",
+            "-c:v", "libx265", "-preset", "slow", "-crf", "35",
             "-c:a", "aac", "-ar", "8000", "-ac", "1", "-b:a", "16k",
             "-movflags", "+faststart",
             "-metadata", f"title={fps}FPS_16kHz",

@@ -45,34 +45,6 @@ def allowed_file(filename):
 
 from pydantic import BaseModel
 
-# prompt = f"""Act as an expert academic assistant and learning strategist. Your task is to analyze the provided video lecture and generate a structured set of study notes for a student.
-
-# Please process the entire video and provide a response organized into the following four distinct sections:
-
-# **1. Comprehensive Summary:**
-# - Create a concise yet detailed summary of the core topics and concepts presented in the lecture.
-# - Structure the summary logically, following the flow of the lesson. Use bullet points for key sub-topics to enhance readability.
-
-# **2. Key Concepts & Emphasized Points:**
-# - Identify and highlight the most critical information that the instructor emphasized.
-# - Pay close attention to cues such as:
-#   - Direct statements like "this is important," "remember this," or "this will be on the exam."
-#   - Concepts that are repeated multiple times.
-#   - Topics where the instructor's tone of voice becomes more deliberate or passionate.
-#   - Ideas written on a whiteboard or pointed to on a slide for an extended period.
-# - List these key points clearly, perhaps with a brief explanation of why they are important.
-
-# **3. Potential Sticking Points for Learners:**
-# - Proactively identify 2-3 concepts or sections in the video that students are most likely to find confusing, difficult, or counter-intuitive.
-# - For each point, briefly explain *why* it might be challenging (e.g., "This concept involves abstract mathematics," or "This part of the process seems to contradict the earlier rule").
-# - Offer a simple clarification or a tip to help understand it better.
-
-# **4. Practice Problems & Exercises:**
-# - Design 3-4 practice questions or exercises based on the material covered in the video.
-# - The questions should test the understanding of the key concepts you identified.
-# - Ensure the exercises require applying the knowledge, not just recalling it (e.g., include a mix of conceptual questions and practical problems).
-# **5. Answer in Persian**
-# """
 
 num_pairs = 5
 
@@ -213,33 +185,32 @@ def video_analysis(video_path, feature, strategy):
             raise ValueError(f"File size exceeds maximum limit of {MAX_FILE_SIZE/1024/1024}MB")
 
         # Read video file
-        try:
-            # <<< ADDED PRINT >>>
-            print(f"--> [GEMINI_ANALYSIS] Reading video file: {video_path}")
-            with open(video_path, 'rb') as video_file:
-                video_bytes = video_file.read()
-            # <<< ADDED PRINT >>>
-            print("--> [GEMINI_ANALYSIS] Video file read into memory.")
-        except IOError as e:
-            raise IOError(f"Error reading video file: {str(e)}")
+        # try:
+        #     # <<< ADDED PRINT >>>
+        #     print(f"--> [GEMINI_ANALYSIS] Reading video file: {video_path}")
+        #     with open(video_path, 'rb') as video_file:
+        #         video_bytes = video_file.read()
+        #     # <<< ADDED PRINT >>>
+        #     print("--> [GEMINI_ANALYSIS] Video file read into memory.")
+        # except IOError as e:
+        #     raise IOError(f"Error reading video file: {str(e)}")
+        myfile = client.files.upload(file=video_path)
+        print(f"{myfile=}")
 
+        # Poll until the video file is completely processed (state becomes ACTIVE).
+        while not myfile.state or myfile.state.name != "ACTIVE":
+            print("Processing video...")
+            print("File state:", myfile.state)
+            time.sleep(5)
+            myfile = client.files.get(name=myfile.name)
         try:
             # <<< ADDED PRINT >>>
             print("--> [GEMINI_ANALYSIS] Sending request to Gemini API... (This may take a while)")
             prompt = prompts[feature].get(strategy)
             # Call Gemini API #gemini-1.5-flash-latest gemini-1.0-pro
             response = client.models.generate_content(
-                model='models/gemini-2.0-flash',
-                contents=types.Content(
-                    parts=[
-                        types.Part(text=prompt),
-                        types.Part(
-                            inline_data=types.Blob(data=video_bytes, mime_type='video/mp4')
-                        )
-                    ]
-                ),
-
-            )
+    model="gemini-2.5-flash", contents=[myfile, prompt]
+)
             
             # Log successful API call
             logger.info("Successfully called Gemini API")
