@@ -44,6 +44,20 @@ def allowed_file(filename):
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 from pydantic import BaseModel
+def parse_json(json_output):
+    lines = json_output.splitlines()
+    for i, line in enumerate(lines):
+        if line.strip() == "```json":
+            json_output = "\n".join(lines[i+1:])
+            json_output = json_output.split("```")[0]
+            break
+
+    try:
+        parsed = json.loads(json_output)
+        return parsed
+    except json.JSONDecodeError as e:
+        print(f"JSON error: {e}")
+        return []
 
 
 num_pairs = 5
@@ -142,7 +156,7 @@ def analyze_voice(audio_file_path, feature, strategy):
     """
     # 1. Select the correct prompt from our dictionary
     prompt = prompts.get(feature).get(strategy)
-    
+    prompt += "\n Do not include any preamble, explanation, or introductory text in your response."
     if not prompt:
         return "Error: Invalid feature provided."
 
@@ -207,10 +221,12 @@ def video_analysis(video_path, feature, strategy):
             # <<< ADDED PRINT >>>
             print("--> [GEMINI_ANALYSIS] Sending request to Gemini API... (This may take a while)")
             prompt = prompts[feature].get(strategy)
+            prompt += "\n Do not include any preamble, explanation, or introductory text in your response."
+
             # Call Gemini API #gemini-1.5-flash-latest gemini-1.0-pro
             response = client.models.generate_content(
-    model="gemini-2.5-flash", contents=[myfile, prompt]
-)
+            model="gemini-2.5-flash", contents=[myfile, prompt]
+        )
             
             # Log successful API call
             logger.info("Successfully called Gemini API")
@@ -300,10 +316,12 @@ def upload_file():
                 # <<< ADDED PRINT >>>
                 print("[STEP 3] Handing off file to video_analysis function.")
                 result = video_analysis(new_path, feature, strategy)
-                
+                print(result, flush=True)
+                if strategy in ["standard_qa", "open_answer", "multiple_choice", "cloze_question"]:
+                    return  jsonify({"result": parse_json(result.text)}), 200 
                 # <<< ADDED PRINT >>>
                 print("[STEP 4] Analysis complete. Preparing to send response.")
-                return  result.text, 200
+                return  jsonify({"result": result.text}), 200
 
             except ValueError as e:
                 # <<< ADDED PRINT >>>
@@ -319,7 +337,15 @@ def upload_file():
             # <<< ADDED PRINT >>>
             print(f"!!! ERROR saving file: {str(e)}")
             return jsonify({"error": f"خطا در ذخیره فایل: {str(e)}"}), 500
-            
+        finally:
+        # This block will run whether the try block succeeds or fails
+            if file_path and os.path.exists(file_path):
+                try:
+                    os.remove(file_path)
+                    print(f"[CLEANUP] Deleted temporary file: '{file_path}'")
+                except OSError as e:
+                    logger.error(f"Error removing file {file_path}: {e}")
+                    print(f"!!! ERROR during cleanup, could not delete file: '{file_path}'")    
     except Exception as e:
         logger.error(f"Unexpected error in upload_file: {str(e)}")
         # <<< ADDED PRINT >>>
@@ -377,13 +403,14 @@ def upload_voice():
         print("[STEP 3] Handing off file to analyze_voice function.")
         # We assume analyze_voice returns the text result directly
         result_text = analyze_voice(file_path, feature, strategy)
-        
+        print(result_text, flush=True)
         print("[STEP 4] Analysis complete. Preparing to send response.")
         # Check if the analysis function returned an error message
         if result_text.startswith("Error:"):
              print(f"!!! ANALYSIS ERROR: {result_text}")
              return jsonify({"error": result_text}), 500
-
+        if strategy in ["standard_qa", "open_answer", "multiple_choice", "cloze_question"]:
+            return  jsonify({"result": parse_json(result_text)}), 200 
         return jsonify({"result": result_text}), 200
 
     except Exception as e:
